@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <title>Windows 98 Web AI Chat Client (UTF-8 Unicode)</title>
+    <style>
+        body {
+            background-color: #008080;
+            background-image: url('dreamcore_day.png');
+            background-attachment: fixed;
+            background-position: center;
+            color: #000000;
+            font-family: "SimSun", "SimFang", "MS Sans Serif", "Tahoma", sans-serif;
+            font-size: 12px;
+            margin: 20px;
+        }
+        /* Style standard Win98 Window */
+        .window {
+            background-color: #c0c0c0;
+            border-top: 2px solid #ffffff;
+            border-left: 2px solid #ffffff;
+            border-right: 2px solid #808080;
+            border-bottom: 2px solid #808080;
+            width: 580px;
+            margin: 0 auto;
+        }
+        .window-title {
+            background: #000080;
+            background: linear-gradient(90deg, #000080, #1080d0);
+            color: #ffffff;
+            font-weight: bold;
+            padding: 4px 8px;
+            font-size: 13px;
+            display: block;
+        }
+        .window-body {
+            padding: 10px;
+        }
+        /* Chat History Box */
+        .chat-history {
+            background-color: #000080; /* Dark Blue */
+            color: #ffffff; /* White text */
+            font-weight: bold;
+            border-top: 2px solid #808080;
+            border-left: 2px solid #808080;
+            border-right: 2px solid #ffffff;
+            border-bottom: 2px solid #ffffff;
+            height: 300px;
+            overflow-y: scroll;
+            padding: 8px;
+            margin-bottom: 10px;
+            font-size: 14px;
+            white-space: pre-wrap;
+            font-family: "SimFang", "SimSun", monospace;
+        }
+        /* Bottom Control Panel */
+        .control-panel {
+            width: 100%;
+        }
+        .input-box {
+            width: 460px;
+            height: 22px;
+            background-color: #ffffff;
+            border-top: 2px solid #808080;
+            border-left: 2px solid #808080;
+            border-right: 2px solid #ffffff;
+            border-bottom: 2px solid #ffffff;
+            font-family: "SimFang", "SimSun", sans-serif;
+            font-size: 13px;
+            padding: 2px 4px;
+            box-sizing: border-box;
+        }
+        .btn-send {
+            width: 85px;
+            height: 22px;
+            background-color: #c0c0c0;
+            border-top: 2px solid #ffffff;
+            border-left: 2px solid #ffffff;
+            border-right: 2px solid #000000;
+            border-bottom: 2px solid #000000;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .btn-send:active {
+            border-top: 2px solid #000000;
+            border-left: 2px solid #000000;
+            border-right: 2px solid #ffffff;
+            border-bottom: 2px solid #ffffff;
+        }
+        .system-msg {
+            color: #e0e0e0;
+            margin-bottom: 8px;
+            line-height: 1.4;
+        }
+        .user-msg {
+            color: #ffffff;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        .ai-msg {
+            color: #ffffff;
+            margin-bottom: 12px;
+        }
+        .status-bar {
+            background-color: #c0c0c0;
+            border-top: 2px solid #ffffff;
+            border-left: 2px solid #ffffff;
+            border-right: 2px solid #808080;
+            border-bottom: 2px solid #808080;
+            margin-top: 10px;
+            padding: 2px 5px;
+            font-size: 11px;
+            color: #404040;
+        }
+    </style>
+    <script>
+        function sendPrompt() {
+            var input = document.getElementById("chat-input");
+            // IE5 does not support trim() on String, we use standard RegExp replace
+            var prompt = input.value.replace(/^\s+|\s+$/g, '');
+            if (prompt === "") return;
+            
+            var history = document.getElementById("chat-history");
+            var btn = document.getElementById("btn-send");
+            
+            // Append User Prompt
+            history.innerHTML += '<div class="user-msg">User: ' + escapeHTML(prompt) + '</div>';
+            history.innerHTML += '<div class="ai-msg" id="thinking-placeholder">AI: Thinking...</div>';
+            history.scrollTop = history.scrollHeight;
+            
+            input.value = "";
+            input.disabled = true;
+            btn.disabled = true;
+            
+            // Send AJAX HTTP request compatible with IE5 ActiveX (request UTF-8 encoding)
+            var xhr;
+            if (window.XMLHttpRequest) {
+                xhr = new XMLHttpRequest();
+            } else {
+                try {
+                    xhr = new ActiveXObject("MSXML2.XMLHTTP");
+                } catch (e) {
+                    try {
+                        xhr = new ActiveXObject("Microsoft.XMLHTTP");
+                    } catch (err) {
+                        alert("XMLHTTP not supported by this browser.");
+                        return;
+                    }
+                }
+            }
+            
+            xhr.open("POST", "http://172.16.144.1:8000/chat?charset=utf-8", true);
+            xhr.setRequestHeader("Content-Type", "application/json; charset=utf-8");
+            
+            xhr.onreadystatechange = function() {
+                if (xhr.readyState === 4) {
+                    xhr.onreadystatechange = function(){}; // Neutralize callback immediately to prevent IE5 double-trigger
+                    var placeholder = document.getElementById("thinking-placeholder");
+                    if (placeholder) {
+                        placeholder.parentNode.removeChild(placeholder);
+                    }
+                    
+                    if (xhr.status === 200) {
+                        var reply = xhr.responseText;
+                        history.innerHTML += '<div class="ai-msg">AI: ' + escapeHTML(reply) + '</div><br>';
+                    } else {
+                        history.innerHTML += '<div class="ai-msg" style="color: red;">Error: Failed to connect to host proxy. (Status ' + xhr.status + ')</div><br>';
+                    }
+                    history.scrollTop = history.scrollHeight;
+                    input.disabled = false;
+                    btn.disabled = false;
+                    input.focus();
+                }
+            };
+            
+            // Manually construct JSON to bypass IE5's lack of JSON.stringify support
+            var payload = '{"prompt": "' + escapeJSONString(prompt) + '"}';
+            xhr.send(payload);
+        }
+        
+
+        
+        function escapeJSONString(str) {
+            return str.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\r/g, "\\r");
+        }
+        
+        function escapeHTML(str) {
+            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+        
+        function handleKeyPress(e) {
+            var ev = e || window.event;
+            if (ev.keyCode === 13) {
+                // Cancel IE's default enter-key bubbles and actions
+                ev.returnValue = false;
+                if (ev.cancelBubble) {
+                    ev.cancelBubble = true;
+                }
+                sendPrompt(); 
+                return false;
+            }
+        }
+    </script>
+</head>
+<body>
+
+<div class="window">
+    <div class="window-title">💬 1998年夏天的时光机 (Dreamcore Edition)</div>
+    <div class="window-body">
+        <div class="chat-history" id="chat-history"><div class="system-msg">🌸 欢迎来到 1998 年的夏天 🌸
+
+那时候，窗外的知了叫个不停，刚切开的西瓜在瓷碗里散发着甜气。
+大头显示器发出微微的电磁声，白色纱窗被微风轻轻吹起。
+在这个安静的午后，你悄悄拉开了时空的缝隙——
+这个小小的复古窗口，就是一台连接着未来的时光机。
+
+这里没有冰冷的系统补丁，没有烦人的错误代码。
+只要你敲下键盘，未来的 AI 就会在温暖的 Teal 桌面里，一字一句地温柔回应你：
+“你好，来自过去的小小冒险家。欢迎回到你最爱的梦境。”</div>
+</div>
+        
+        <table class="control-panel" cellpadding="0" cellspacing="0" border="0">
+            <tr>
+                <td>
+                    <input type="text" id="chat-input" class="input-box" onkeypress="handleKeyPress(event)" placeholder="请输入聊天内容...">
+                </td>
+                <td style="text-align: right; width: 85px;">
+                    <input type="button" id="btn-send" class="btn-send" style="width: 80px;" value="Send" onclick="sendPrompt()">
+                </td>
+            </tr>
+        </table>
+        
+        <div class="status-bar">
+            Host Gateway Connected: 172.16.144.1:8000 • UTF-8 Unicode Engine
+        </div>
+    </div>
+</div>
+
+</body>
+</html>
